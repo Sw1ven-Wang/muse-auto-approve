@@ -41,6 +41,7 @@ function allowed(b,c){
   }
   return c.mode==='session'||c.mode==='all';
 }
+let wake;
 async function scan(){
   if(busy)return;
   busy=true;
@@ -48,16 +49,20 @@ async function scan(){
     const k=current(),c=await send('state');
     if(current()!==k)return;
     display(c);
+    clearTimeout(wake);
+    if(c?.due>Date.now()){wake=setTimeout(schedule,c.due-Date.now());return}
     if(!c||c.limit&&c.used>=c.limit)return;
     for(const b of document.querySelectorAll('button,[role="button"]')){
       if(!allowed(b,c))continue;
       const ticket=await send('take',{id:c.id});
       if(!ticket)return;
+      if(ticket.wait){display({...c,due:ticket.wait});wake=setTimeout(schedule,Math.max(0,ticket.wait-Date.now()));return}
+      const receipt={id:c.id,key:k,lock:ticket.lock};
       const live=await send('state');
-      if(current()!==k||live?.id!==c.id||!allowed(b,c)){
-        await send('refund',{id:c.id,key:k});return;
+      if(current()!==k||live?.id!==c.id||live.lock!==ticket.lock||!allowed(b,c)||Date.now()>=ticket.expires){
+        await send('refund',receipt);return;
       }
-      seen.add(b);b.click();display(live);
+      seen.add(b);b.click();display(live);await send('done',receipt);
       schedule();return;
     }
   }catch{if(!chrome.runtime?.id){observer.disconnect();clearInterval(timer);host.remove()}}
