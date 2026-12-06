@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Muse Auto Approve",
+  "version": "4.1",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://muse.ai/*"
+      ],
+      "js": [
+        "runner.js",
+        "panel.js"
+      ]
+    }
+  ],
+  "action": {
+    "default_title": "展开 Muse 面板"
+  },
+  "description": "自动点击 Muse 网页上的“允许一次”，支持会话、全站和域名模式及次数限制。"
+}
