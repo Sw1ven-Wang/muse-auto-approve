@@ -17,7 +17,17 @@ return [m[1].toLowerCase(),m[2]];
   }
 }
 let key=crypto.randomUUID(),url=location.href,count=0,busy=false;
-const seen=new WeakSet();
+// A rendered button can be reused for successive permission cards.
+const seen=new WeakMap();
+function requestHeading(button){
+  for(let node=button.parentElement,depth=0;node&&node!==document.body&&depth<8;node=node.parentElement,depth++){
+    const text=node.innerText?.trim() || '';
+    if(text.length>2500)break;
+    const heading=/^允许\s*Muse[^?？]{1,350}[?？]/i.exec(text);
+    if(heading)return heading[0];
+  }
+  return '';
+}
 function reset(){key=crypto.randomUUID();url=location.href;count=0}
 function current(){if(url!==location.href)reset();return key}
 window.navigation?.addEventListener('currententrychange',current);
@@ -28,7 +38,7 @@ function matches(rule,[host,port]){
 }
 function eligible(b){
   if(b.innerText?.replace(/\s/g,'')!=='允许一次'){seen.delete(b);return false}
-  return !seen.has(b)&&b.isConnected&&!b.matches(':disabled')&&
+  return b.isConnected&&!b.matches(':disabled')&&
     !b.closest('[aria-disabled="true"],[aria-hidden="true"],[inert]')&&
     b.checkVisibility({opacityProperty:true,visibilityProperty:true});
 }
@@ -54,18 +64,27 @@ async function scan(){
     if(!c||c.limit&&c.used>=c.limit)return;
     for(const b of document.querySelectorAll('button,[role="button"]')){
       if(!allowed(b,c))continue;
+      const signature=requestHeading(b);
+      const previous=seen.get(b);
+      if(previous?.run===c.id&&previous.heading===signature){
+        display(c,'已点击，等待 Muse 更新请求');
+        continue;
+      }
       const ticket=await send('take',{id:c.id});
       if(!ticket)return;
       if(ticket.wait){display({...c,due:ticket.wait});wake=setTimeout(schedule,Math.max(0,ticket.wait-Date.now()));return}
       const receipt={id:c.id,key:k,lock:ticket.lock};
       const live=await send('state');
-      if(current()!==k||live?.id!==c.id||live.lock!==ticket.lock||!allowed(b,c)||Date.now()>=ticket.expires){
+      if(current()!==k||live?.id!==c.id||live.lock!==ticket.lock||!allowed(b,c)||requestHeading(b)!==signature||Date.now()>=ticket.expires){
         await send('refund',receipt);return;
       }
-      seen.add(b);b.click();display(live);await send('done',receipt);
+      seen.set(b,{run:c.id,heading:signature});b.click();display(live);await send('done',receipt);
       schedule();return;
     }
-  }catch{if(!chrome.runtime?.id){observer.disconnect();clearInterval(timer);host.remove()}}
+  }catch(error){
+    if(!chrome.runtime?.id){observer.disconnect();clearInterval(timer);host.remove()}
+    else $('#err').textContent='读取批准状态失败 · '+error.message;
+  }
   finally{busy=false}
 }
 // MessageChannel does not depend on animation frames or foreground timers.

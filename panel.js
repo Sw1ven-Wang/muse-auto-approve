@@ -36,7 +36,7 @@ function options(){
 }
 mode.onchange=cap.onchange=options;
 let first=true;
-function display(c){
+function display(c,detail=''){
   if(first&&c){
     pace.value=c.pace||'now';lo.value=c.min||3;hi.value=c.max||8;
     mode.value=c.mode;cap.value=c.limit?'n':'any';num.value=c.limit||10;
@@ -48,7 +48,8 @@ function display(c){
   $('i').style.background=on?'#58e5bd':'#afbcc8';
   $('output').textContent=c?(on?'运行中':'已达上限')+' · '+names[c.mode]+' · '+c.used+' / '+(c.limit||'∞'):'本页未启用';
   if(on&&c.max)$('output').textContent+=' · '+(c.pace==='random'?c.min+'–':'')+c.max+' 秒';
-  if(on&&c.due>Date.now())$('output').textContent+=' · 等待中';
+  if(on&&c.due>Date.now())$('output').textContent+=' · 剩余 '+Math.ceil((c.due-Date.now())/1000)+' 秒';
+  else if(on&&detail)$('output').textContent+=' · '+detail;
 }
 function click(s,fn){$(s).onclick=async e=>{
   if(!e.isTrusted)return;
